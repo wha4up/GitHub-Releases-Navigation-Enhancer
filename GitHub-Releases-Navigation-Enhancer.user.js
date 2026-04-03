@@ -4,7 +4,7 @@
 // @name:en              GitHub Releases Navigation Enhancer
 // @namespace            https://github.com/wha4up
 // @icon                 https://raw.githubusercontent.com/wha4up/GitHub-Releases-Navigation-Enhancer/refs/heads/main/GithubFiler.webp
-// @version              2.2.0
+// @version              2.3.0
 // @description          解决发布说明过长挤占发布列表空间、发布文件过多难定位目标文件的问题，通过优化说明界面和增加筛选功能，实现需求文件的快速定位，提升浏览体验。
 // @description:zh-CN    解决发布说明过长挤占发布列表空间、发布文件过多难定位目标文件的问题，通过优化说明界面和增加筛选功能，实现需求文件的快速定位，提升浏览体验。
 // @description:en       Tackles the issues of lengthy release notes taking up too much space and the difficulty of locating specific files among numerous assets. By optimizing the notes interface and adding powerful filtering features, it enables quick location of desired files and enhances the Browse experience.
@@ -231,6 +231,8 @@
             DEBOUNCE_DELAY: 200,
             POPUP_LEAVE_CLOSE_DELAY: 300,
             STORAGE_KEY_SETTINGS: 'ghre_user_settings_v3.8',
+            DEFAULT_AGNOSTIC_PLATFORM_MODE: 'auto',
+            DEBUG_MODE: false,
             texts: {
                 filterButton: { zh: '筛选', en: 'Filter' }, expandButton: { zh: '展开 ▾', en: 'Expand ▾' },
                 collapseButton: { zh: '收起 ▴', en: 'Collapse ▴' }, settingsPanelTitle: { zh: '脚本设置 - GitHub Releases 优化', en: 'Settings - GitHub Releases Enhancer' },
@@ -259,6 +261,9 @@
                 resetConfirmationTitle: { zh: '确认重置', en: 'Confirm Reset' },
                 resetConfirmationMessage: { zh: '您确定要将所有设置恢复为默认值吗？此操作不可撤销，并将清空您保存的偏好筛选。', en: 'Are you sure you want to reset all settings to their default values? This action cannot be undone and will clear your saved filter preferences.' },
                 resetConfirmButton: { zh: '确认重置', en: 'Confirm Reset' },
+                settingsAgnosticLabel: { zh: '通用压缩包（.zip/.7z/.rar）无平台信息时：', en: 'When generic archives (.zip/.7z/.rar) have no platform info:' },
+                settingsAgnosticAuto: { zh: '自动检测（根据当前操作系统）', en: 'Auto-detect (based on current OS)' },
+                settingsAgnosticNone: { zh: '不归类（null）', en: 'No classification (null)' },
             },
             PLATFORMS: [
                 { id: 'windows', name: 'Windows', exclusiveFormats: ['.exe', '.msi', '.msix'] },
@@ -295,7 +300,7 @@
                 'sd': { name: '常规', keywords: ['sd', '480p', '360p', 'standard definition'] }
             },
             CLASS_NAMES: {
-                MARKDOWN_BODY: 'markdown-body', RELEASE_NOTES_PANEL: 'my-3', TOGGLE_BUTTON: 'toggle-button', EXPANDED: 'expanded', FILTER_CONTAINER: 'ghre-filter-interaction-wrapper',
+                TOGGLE_BUTTON: 'toggle-button', EXPANDED: 'expanded', FILTER_CONTAINER: 'ghre-filter-interaction-wrapper',
                 FILTER_BUTTON: 'ghre-filter-button', PLATFORM_OPTIONS: 'ghre-platform-options', PLATFORM_OPTIONS_INNER: 'ghre-platform-options-inner',
                 PLATFORM_OPTIONS_GRID: 'ghre-platform-options-grid', PLATFORM_OPTIONS_OPEN: 'ghre-dropdown-open', PLATFORM_OPTION: 'ghre-platform-option',
                 ARCH_TAG_CONTAINER: 'ghre-arch-tag-container', ARCH_TAG: 'ghre-arch-tag',
@@ -314,6 +319,12 @@
                 MAIN_CONTENT: 'main#main-content, main', ASSETS_SUMMARY: 'summary[data-target="details-toggle.summaryTarget"]',
                 ASSET_DOWNLOAD_LINK: 'a[href*="/download/"]',
                 MAIN_REPO_CONTENT: 'main .repository-content', FILTER_COUNTER: '[data-ghre-filter-counter="true"]',
+                RELEASE_NOTES_PANEL: ':is([data-test-selector="body-content"].markdown-body, .markdown-body.tmp-my-3, .markdown-body.my-3)',
+                RELEASE_NOTES_PANEL_CANDIDATES: [
+                    '[data-test-selector="body-content"].markdown-body',
+                    '.markdown-body.tmp-my-3',
+                    '.markdown-body.my-3'
+                ],
                 HIDDEN_ASSET_COUNTER: '.ghre-hidden-asset-counter', MAIN_ASSET_COUNTER: 'span.Counter:not(.ghre-hidden-asset-counter):not([data-ghre-filter-counter="true"])',
                 SETTINGS_MAX_HEIGHT_INPUT: '#ghreMaxHeightInput', SETTINGS_HIDDEN_RULES_TEXTAREA: '#ghreHiddenRulesTextarea',
                 SETTINGS_CLICK_OUTSIDE_CHECKBOX: '#ghreClickOutsideCheckbox',
@@ -338,7 +349,7 @@
         // [模块] 规则与定义 (Rules & Definitions)
         // =================================================================================
         platformArchRules: {
-            windows: { name: 'Windows', keywords: ['windows', 'win', 'win10', 'win11', 'win32'], arch: { x64: ['win64', 'x64', 'amd64', 'x86_64'], x86: ['win32', 'x86', 'ia32', 'i386', 'i686', '386'], arm64: ['arm64'], oth: ['avx', 'avx2', 'avx512', 'sse', 'sse2', 'sse3', 'ssse3', 'sse4', 'sse4.1', 'sse4.2'] } },
+            windows: { name: 'Windows', keywords: ['windows', 'win', 'win7', 'win10', 'win11', 'win32', 'windows7', 'windows10', 'windows11'], arch: { x64: ['win64', 'x64', 'amd64', 'x86_64'], x86: ['win32', 'x86', 'ia32', 'i386', 'i686', '386'], arm64: ['arm64'], oth: ['avx', 'avx2', 'avx512', 'sse', 'sse2', 'sse3', 'ssse3', 'sse4', 'sse4.1', 'sse4.2'] } },
             macos: { name: 'MacOS', keywords: ['mac', 'macos', 'osx', 'darwin', 'universal'], arch: { x64: ['x64', 'amd64', 'intel', 'x86_64'], arm64: ['arm64', 'aarch64', 'apple', 'universal'] } },
             linux: { name: 'Linux', keywords: ['linux', 'alpine'], arch: { x64: ['x64', 'amd64', 'x86_64'], x86: ['x86', 'i386', 'i686', '386'], arm64: ['arm64', 'aarch64'], arm: ['armv7', 'armv6', 'armv5', 'armhf'] , oth:['risc-v', 'riscv', 'riscv64', 'powerpc', 'ppc64le', 'power', 'mips', 'mips64', 'mipsle', 's390x', 'loong64', 'avx', 'avx2', 'avx512', 'sse', 'sse2', 'sse3', 'ssse3'] } },
             android: { name: 'Android', keywords: ['android'], arch: { arm64: ['arm64', 'arm64-v8a', 'aarch64'], arm: ['armeabi', 'armeabi-v7a'], x64: ['x64', 'x86_64', 'amd64'], x86: ['x86'] } },
@@ -352,6 +363,8 @@
         utils: {
             keywordRegexCache: new Map(),
             maxCacheSize: 100,
+            hiddenRulesCache: new Map(),
+            maxHiddenRulesCacheSize: 50,
 
             createElement(tag, options = {}) {
                 try {
@@ -393,6 +406,76 @@
                 this.keywordRegexCache.set(kw, regex);
                 return regex;
             },
+            parseHiddenRule(pattern) {
+                if (typeof pattern !== 'string') return null;
+                const trimmed = pattern.trim();
+                if (!trimmed) return null;
+
+                if (trimmed.startsWith('regex:')) {
+                    const regexBody = trimmed.slice(6).trim();
+                    if (!regexBody) return null;
+                    try {
+                        return { type: 'regex', value: new RegExp(regexBody, 'i') };
+                    } catch (e) {
+                        return null;
+                    }
+                }
+
+                if (trimmed.startsWith('/') && trimmed.lastIndexOf('/') > 0) {
+                    const lastSlash = trimmed.lastIndexOf('/');
+                    const body = trimmed.slice(1, lastSlash);
+                    const flags = trimmed.slice(lastSlash + 1) || 'i';
+                    try {
+                        return { type: 'regex', value: new RegExp(body, flags) };
+                    } catch (e) {
+                        return null;
+                    }
+                }
+
+                const lower = trimmed.toLowerCase();
+                if (lower.startsWith('suffix:')) {
+                    const suffix = lower.slice(7).trim();
+                    return suffix ? { type: 'suffix', value: suffix } : null;
+                }
+
+                if (lower.startsWith('word:')) {
+                    const word = lower.slice(5).trim();
+                    return word ? { type: 'word', value: word } : null;
+                }
+
+                if (lower.startsWith('.')) {
+                    return { type: 'suffix', value: lower };
+                }
+
+                return { type: 'word', value: lower };
+            },
+            getHiddenRules(patterns) {
+                if (!Array.isArray(patterns) || patterns.length === 0) return [];
+
+                const cacheKey = patterns.join('\u0001');
+                const cached = this.hiddenRulesCache.get(cacheKey);
+                if (cached) return cached;
+
+                const rules = patterns.map(pattern => this.parseHiddenRule(pattern)).filter(Boolean);
+                if (this.hiddenRulesCache.size >= this.maxHiddenRulesCacheSize) {
+                    const oldestKey = this.hiddenRulesCache.keys().next().value;
+                    this.hiddenRulesCache.delete(oldestKey);
+                }
+                this.hiddenRulesCache.set(cacheKey, rules);
+                return rules;
+            },
+            matchesHiddenRule(lowerName, rule) {
+                if (!rule) return false;
+                if (rule.type === 'suffix') return lowerName.endsWith(rule.value);
+                if (rule.type === 'regex') return rule.value.test(lowerName);
+                if (rule.type === 'word') return this.getKeywordRegex(rule.value).test(lowerName);
+                return false;
+            },
+            matchHiddenRules(name, patterns) {
+                const lowerName = name.replace(/\s+/g, ' ').trim().toLowerCase();
+                const rules = this.getHiddenRules(patterns);
+                return rules.some(rule => this.matchesHiddenRule(lowerName, rule));
+            },
             checkPageType() {
                 GithubReleaseEnhancer.store.setState({
                     isMainReleasesPage: /^\/[^/]+\/[^/]+\/releases\/?(?:[?#]|$)/.test(window.location.pathname)
@@ -424,6 +507,38 @@
                 if (height >= 720) return 'hd';
                 return 'sd';
             },
+            getReleaseNotesPanels(root = document) {
+                const { SELECTORS } = GithubReleaseEnhancer.config;
+                const matchedPanels = Array.from(root.querySelectorAll(SELECTORS.RELEASE_NOTES_PANEL));
+                if (matchedPanels.length > 0) {
+                    return matchedPanels;
+                }
+
+                const fallbackPanels = [];
+                const seen = new Set();
+                SELECTORS.RELEASE_NOTES_PANEL_CANDIDATES.forEach(selector => {
+                    root.querySelectorAll(selector).forEach(panel => {
+                        if (!seen.has(panel)) {
+                            seen.add(panel);
+                            fallbackPanels.push(panel);
+                        }
+                    });
+                });
+                return fallbackPanels;
+            },
+            findClosestReleaseNotesPanel(el) {
+                if (!(el instanceof Element)) return null;
+                const { SELECTORS } = GithubReleaseEnhancer.config;
+                return el.closest(SELECTORS.RELEASE_NOTES_PANEL)
+                    || SELECTORS.RELEASE_NOTES_PANEL_CANDIDATES.map(selector => el.closest(selector)).find(Boolean)
+                    || null;
+            },
+            isReleaseNotesPanelElement(el) {
+                if (!(el instanceof Element)) return false;
+                const { SELECTORS } = GithubReleaseEnhancer.config;
+                if (el.matches(SELECTORS.RELEASE_NOTES_PANEL)) return true;
+                return SELECTORS.RELEASE_NOTES_PANEL_CANDIDATES.some(selector => el.matches(selector));
+            },
             parseAssetInfo(text) {
                 try {
                     const GRE = GithubReleaseEnhancer;
@@ -444,20 +559,47 @@
                     let detectedPlatform = null, detectedArch = null,
                         detectedLang = null, detectedRes = null;
 
+                    // 1. 后缀匹配（先记下来，但不立即作为最终结果）
+                    let suffixDetectedPlatform = null;
                     for (const platform of GRE.config.PLATFORMS) {
                         if (platform.exclusiveFormats.some(ext => textForDetection.endsWith(ext))) {
-                            detectedPlatform = platform.id;
+                            suffixDetectedPlatform = platform.id;
                             break;
                         }
                     }
-                    if (!detectedPlatform) {
-                        for (const platformId in GRE.platformArchRules) {
-                            const platformRule = GRE.platformArchRules[platformId];
-                            if (platformRule.keywords.some(kw => this.getKeywordRegex(kw).test(textForDetection))) {
-                                detectedPlatform = platformId;
-                                break;
-                            }
+
+                    // 2. 关键词匹配（无论是否有后缀匹配，都执行关键词检测）
+                    let keywordDetectedPlatform = null;
+                    for (const platformId in GRE.platformArchRules) {
+                        const platformRule = GRE.platformArchRules[platformId];
+                        if (platformRule.keywords.some(kw => this.getKeywordRegex(kw).test(textForDetection))) {
+                            keywordDetectedPlatform = platformId;
+                            break;
                         }
+                    }
+
+                    // 3. 决策：优先使用关键词匹配的结果，如果没有关键词命中，则使用后缀匹配的结果
+                    detectedPlatform = keywordDetectedPlatform || suffixDetectedPlatform;
+
+                    // 4. 通用压缩包默认平台（支持 .zip .7z .rar）
+                    if (!detectedPlatform && GRE.config.AGNOSTIC_CONTAINERS.some(ext => textForDetection.endsWith(ext))) {
+                        const mode = GRE.store.state.agnosticPlatformMode;
+                        if (mode === 'auto') {
+                            const currentPlatform = GRE.store.state.currentUserPlatform;
+                            // 只映射主流平台，否则不归类
+                            if (currentPlatform === 'windows' || currentPlatform === 'linux' || currentPlatform === 'macos') {
+                                detectedPlatform = currentPlatform;
+                            }
+                        } else if (mode === 'windows' || mode === 'linux' || mode === 'macos') {
+                            detectedPlatform = mode;
+                        }
+                        // 如果 mode 为空字符串（不归类），则保持 null
+                    }
+
+                    // 5. 调试日志（输出最终 platform）
+                    if (GRE.config.DEBUG_MODE) {
+                        console.log("[GRNE Debug] 文件名:", textForDetection);
+                        console.log("[GRNE Debug] 关键词匹配结果:", keywordDetectedPlatform, "后缀匹配结果:", suffixDetectedPlatform, "最终平台:", detectedPlatform);
                     }
 
                     const archRules = detectedPlatform ? GRE.platformArchRules[detectedPlatform]?.arch : null;
@@ -535,15 +677,45 @@
                 }
             },
             getBestMatchScore(info, state) {
-                if (state.selectedArchs.size > 0) {
-                    if (state.selectedArchs.has(info.architecture)) return 10;
-                    return 0;
-                }
+                let score = 0;
 
                 if (state.selectedPlatforms.size > 0) {
-                    return 10;
+                    if (info.platform && state.selectedPlatforms.has(info.platform)) {
+                        score += 40;
+                    } else if (info.platform === null && info.isAgnosticContainer) {
+                        score += 12;
+                    }
                 }
-                return 0;
+
+                if (state.selectedArchs.size > 0) {
+                    if (info.architecture && state.selectedArchs.has(info.architecture)) {
+                        score += 35;
+                    } else if (info.architecture === null) {
+                        score += 8;
+                    }
+                }
+
+                if (state.filterMatchLanguage) {
+                    if (info.language && info.language === state.currentUserLanguage) {
+                        score += 15;
+                    } else if (info.language === null) {
+                        score += 4;
+                    }
+                }
+
+                if (state.filterMatchResolution) {
+                    if (info.resolution && info.resolution === state.currentUserResolutionCategory) {
+                        score += 10;
+                    } else if (info.resolution === null) {
+                        score += 3;
+                    }
+                }
+
+                if (info.isByKeyword) {
+                    score -= 20;
+                }
+
+                return score;
             },
             getNormalizedGroupName(name) {
                 const GRE = GithubReleaseEnhancer;
@@ -599,11 +771,11 @@
                         .${CN.SUMMARY_MARKER_ICON} { margin-right: 4px; transition: transform 0.15s ease-in-out; flex-shrink: 0; display: inline-flex; align-items: center; color: var(--fgColor-muted); }
                         details[open] > summary .${CN.SUMMARY_MARKER_ICON} { transform: rotate(90deg); }
                         .${CN.HIDDEN_ASSET_COUNTER} { margin-left: 4px; }
-                        .${CN.MARKDOWN_BODY}.${CN.RELEASE_NOTES_PANEL} { position: relative; max-height: var(--ghre-notes-max-height); overflow: hidden; transition: max-height 0.3s ease-in-out; padding-bottom: 40px; }
-                        .${CN.MARKDOWN_BODY}.${CN.RELEASE_NOTES_PANEL}.${CN.EXPANDED} { max-height: none; padding-bottom: 0; }
+                        ${C.SELECTORS.RELEASE_NOTES_PANEL} { position: relative; max-height: var(--ghre-notes-max-height); overflow: hidden; transition: max-height 0.3s ease-in-out; padding-bottom: 40px; }
+                        ${C.SELECTORS.RELEASE_NOTES_PANEL}.${CN.EXPANDED} { max-height: none; padding-bottom: 0; }
                         .${CN.TOGGLE_BUTTON} { position: absolute; bottom: 0; left: 0; right: 0; width: 100%; height: 40px; box-sizing: border-box; padding: 10px; margin: 0; text-align: center; cursor: pointer; font-weight: var(--font-weight-bold, 600); color: var(--fgColor-accent); background: none; border: none; }
-                        .${CN.MARKDOWN_BODY}.${CN.RELEASE_NOTES_PANEL}:not(.${CN.EXPANDED}) .${CN.TOGGLE_BUTTON} { background: linear-gradient(to top, var(--bgColor-default), transparent); }
-                        .${CN.MARKDOWN_BODY}.${CN.RELEASE_NOTES_PANEL}.${CN.EXPANDED} .${CN.TOGGLE_BUTTON} { position: static; margin-top: 16px; height: auto; padding: 8px 0; border-top: 1px solid var(--borderColor-default); }
+                        ${C.SELECTORS.RELEASE_NOTES_PANEL}:not(.${CN.EXPANDED}) .${CN.TOGGLE_BUTTON} { background: linear-gradient(to top, var(--bgColor-default), transparent); }
+                        ${C.SELECTORS.RELEASE_NOTES_PANEL}.${CN.EXPANDED} .${CN.TOGGLE_BUTTON} { position: static; margin-top: 16px; height: auto; padding: 8px 0; border-top: 1px solid var(--borderColor-default); }
                         .${CN.TOGGLE_BUTTON}:hover { text-decoration: underline; }
                         .${CN.PLATFORM_OPTION}, .${CN.KEYWORD_TOGGLE_OPTION} { display: flex; align-items: center; font-size: 13px; color: var(--fgColor-default); white-space: nowrap; cursor: pointer; padding: 4px 8px; gap: 6px; transition: background-color 0.1s ease, color 0.1s ease; border-radius: 4px; }
                         .${CN.PLATFORM_OPTION}:hover, .${CN.KEYWORD_TOGGLE_OPTION}:hover { background-color: var(--bgColor-accent-muted); }
@@ -641,7 +813,7 @@
                         @media (max-width: 768px) { .${CN.SETTINGS_PANEL} { width: 95%; padding: 16px; } }
                     `;
                 },
-                addStyleElement(id, css) { try { const attr = `data-ghre-style-${id}`; let styleElement = document.head.querySelector(`style[${attr}]`); if (!styleElement) { styleElement = GithubReleaseEnhancer.utils.createElement('style', { 'data-ghre-style-id': id, textContent: css }); document.head.appendChild(styleElement); } else if (styleElement.textContent !== css) { styleElement.textContent = css; } } catch (e) { console.error(`[GitHub Filter@${location.pathname}] Error adding styles:`, e); } },
+                addStyleElement(id, css) { try { const attr = 'data-ghre-style-id'; let styleElement = document.head.querySelector(`style[${attr}="${id}"]`); if (!styleElement) { styleElement = GithubReleaseEnhancer.utils.createElement('style', { [attr]: id, textContent: css }); document.head.appendChild(styleElement); } else if (styleElement.textContent !== css) { styleElement.textContent = css; } } catch (e) { console.error(`[GitHub Filter@${location.pathname}] Error adding styles:`, e); } },
                 addGlobalStyles() { this.addStyleElement('common', this.commonStylesTemplate()); },
                 updateMaxHeightVar(height) { document.documentElement.style.setProperty('--ghre-notes-max-height', `${height}px`); }
             },
@@ -655,10 +827,10 @@
                 initializeExpansion() {
                     const GRE = GithubReleaseEnhancer;
                     const { releaseNotesMaxHeight } = GRE.store.state;
-                    document.querySelectorAll(`.${GRE.config.CLASS_NAMES.MARKDOWN_BODY}.${GRE.config.CLASS_NAMES.RELEASE_NOTES_PANEL}`).forEach(p => {
+                    GRE.utils.getReleaseNotesPanels().forEach(p => {
                         const b = p.querySelector(`.${GRE.config.CLASS_NAMES.TOGGLE_BUTTON}`);
                         if (b) b.remove();
-                        if (p.offsetParent !== null && p.scrollHeight > (releaseNotesMaxHeight || GRE.config.RELEASE_NOTES_MAX_HEIGHT_DEFAULT) ) {
+                        if (p.scrollHeight > (releaseNotesMaxHeight || GRE.config.RELEASE_NOTES_MAX_HEIGHT_DEFAULT) ) {
                             const tb = this.createToggleButton();
                             this.updateToggleButtonText(p, tb);
                             tb.addEventListener('click', this.handleToggleClick.bind(this));
@@ -671,7 +843,7 @@
                 },
                 handleToggleClick(e) {
                     const b = e.currentTarget;
-                    const p = b.closest(`.${GithubReleaseEnhancer.config.CLASS_NAMES.MARKDOWN_BODY}.${GithubReleaseEnhancer.config.CLASS_NAMES.RELEASE_NOTES_PANEL}`);
+                    const p = GithubReleaseEnhancer.utils.findClosestReleaseNotesPanel(b);
                     if (p) {
                          p.classList.toggle(GithubReleaseEnhancer.config.CLASS_NAMES.EXPANDED);
                          this.updateToggleButtonText(p, b);
@@ -724,33 +896,34 @@
                             return { element: assetElement, name: assetName, info: assetInfo };
                         });
 
-                        const explicitPlatforms = new Set();
-                        initialParsedAssets.forEach(({ info }) => {
-                            if (info.platform && info.platform !== 'other_os') {
-                                explicitPlatforms.add(info.platform);
+                        const groupPlatformStats = new Map();
+                        initialParsedAssets.forEach(asset => {
+                            if (!asset.name || !asset.info.platform || asset.info.platform === 'other_os') return;
+                            const groupKey = GRE.utils.getNormalizedGroupName(asset.name);
+                            if (!groupKey) return;
+                            if (!groupPlatformStats.has(groupKey)) {
+                                groupPlatformStats.set(groupKey, new Map());
                             }
+                            const groupMap = groupPlatformStats.get(groupKey);
+                            groupMap.set(asset.info.platform, (groupMap.get(asset.info.platform) || 0) + 1);
                         });
 
-                        let inferredPlatform = null;
-                        if (explicitPlatforms.size === 1) {
-                            inferredPlatform = explicitPlatforms.values().next().value;
-                        }
-
-                        if (inferredPlatform) {
-                            const correctedAssets = initialParsedAssets.map(asset => {
-                                if (asset.info.platform === null && asset.info.isAgnosticContainer) {
-                                    const correctedInfo = { ...asset.info, platform: inferredPlatform };
-                                    return { ...asset, info: correctedInfo };
-                                }
+                        const correctedAssets = initialParsedAssets.map(asset => {
+                            if (!asset.name || asset.info.platform !== null || !asset.info.isAgnosticContainer) {
                                 return asset;
-                            });
+                            }
+                            const groupKey = GRE.utils.getNormalizedGroupName(asset.name);
+                            const groupMap = groupKey ? groupPlatformStats.get(groupKey) : null;
+                            if (!groupMap || groupMap.size !== 1) {
+                                return asset;
+                            }
+                            const inferredPlatform = groupMap.keys().next().value;
+                            const correctedInfo = { ...asset.info, platform: inferredPlatform };
+                            return { ...asset, info: correctedInfo };
+                        });
 
-                            GRE.assetCache.set(cacheKey, correctedAssets);
-                            return correctedAssets;
-                        }
-
-                        GRE.assetCache.set(cacheKey, initialParsedAssets);
-                        return initialParsedAssets;
+                        GRE.assetCache.set(cacheKey, correctedAssets);
+                        return correctedAssets;
 
                     } catch (error) {
                          console.error(`[GitHub Filter@${location.pathname}] Error in getParsedAssets:`, error);
@@ -758,14 +931,7 @@
                     }
                 },
                 isHiddenAsset(name, patterns) {
-                    const lowerName = name.replace(/\s+/g, ' ').trim().toLowerCase();
-                    return patterns.some(pattern => {
-                        const lowerPattern = pattern.toLowerCase();
-                        if (lowerPattern.startsWith('.')) {
-                            return lowerName.endsWith(lowerPattern);
-                        }
-                        return lowerName.includes(lowerPattern);
-                    });
+                    return GithubReleaseEnhancer.utils.matchHiddenRules(name, patterns);
                 },
                 preScanAssetsForAvailableFilters() {
                     const GRE = GithubReleaseEnhancer;
@@ -1385,7 +1551,7 @@
                     for (const mutation of mutations) {
                         for (const node of mutation.addedNodes) {
                             if (node.nodeType === Node.ELEMENT_NODE) {
-                                if (node.matches(`.${GRE.config.CLASS_NAMES.MARKDOWN_BODY}.${GRE.config.CLASS_NAMES.RELEASE_NOTES_PANEL}`) || node.querySelector(`.${GRE.config.CLASS_NAMES.MARKDOWN_BODY}.${GRE.config.CLASS_NAMES.RELEASE_NOTES_PANEL}`)) {
+                                if (GRE.utils.isReleaseNotesPanelElement(node) || GRE.utils.getReleaseNotesPanels(node).length > 0) {
                                     needsReleaseNotesUpdate = true;
                                 }
                                 const assetSummarySelector = `${S.ASSET_LIST_CONTAINER}, ${S.ASSETS_SUMMARY}`;
@@ -1446,6 +1612,7 @@
                     filterMode: 'smart',
                     enableBestMatch: true,
                     preferredFilters: {},
+                    agnosticPlatformMode: C.DEFAULT_AGNOSTIC_PLATFORM_MODE,
                 };
 
                 const storedSettings = GM_getValue(C.STORAGE_KEY_SETTINGS, {});
@@ -1568,6 +1735,16 @@
                     </div>`;
 
                     panelHTML += `<div class="${CN.SETTINGS_FORM_GROUP}"><label for="${S.SETTINGS_MAX_HEIGHT_INPUT.substring(1)}" class="${CN.SETTINGS_LABEL}">${GRE.utils.getText('settingsMaxHeightLabel')}</label><input type="number" id="${S.SETTINGS_MAX_HEIGHT_INPUT.substring(1)}" class="${CN.SETTINGS_INPUT}" min="50" step="10"></div>`;
+                    panelHTML += `<div class="${CN.SETTINGS_FORM_GROUP}">
+                        <label class="${CN.SETTINGS_LABEL}">${GRE.utils.getText('settingsAgnosticLabel')}</label>
+                        <select id="ghreAgnosticPlatformSelect" class="${CN.SETTINGS_INPUT}">
+                            <option value="auto">${GRE.utils.getText('settingsAgnosticAuto')}</option>
+                            <option value="windows">Windows</option>
+                            <option value="linux">Linux</option>
+                            <option value="macos">macOS</option>
+                            <option value="">${GRE.utils.getText('settingsAgnosticNone')}</option>
+                        </select>
+                    </div>`;
                     panelHTML += `<div class="${CN.SETTINGS_FORM_GROUP}"><label for="${S.SETTINGS_HIDDEN_RULES_TEXTAREA.substring(1)}" class="${CN.SETTINGS_LABEL}">${GRE.utils.getText('settingsHiddenRuleLabel')}</label><textarea id="${S.SETTINGS_HIDDEN_RULES_TEXTAREA.substring(1)}" class="${CN.SETTINGS_TEXTAREA}" placeholder="${GRE.utils.getText('settingsHiddenRulePlaceholder')}"></textarea></div>`;
                     panelHTML += createCheckboxGroup(S.SETTINGS_CLICK_OUTSIDE_CHECKBOX.substring(1), 'settingsClickOutsideLabel', state.clickOutsideToCollapse);
                     panelHTML += createCheckboxGroup('ghreBestMatchCheckbox', 'settingsBestMatchLabel', state.enableBestMatch);
@@ -1588,6 +1765,12 @@
                     settingsPanelElement.querySelector(`input[name="filterMode"][value="${state.filterMode}"]`).checked = true;
                     settingsPanelElement.querySelector(S.SETTINGS_MAX_HEIGHT_INPUT).value = state.releaseNotesMaxHeight;
                     settingsPanelElement.querySelector(S.SETTINGS_HIDDEN_RULES_TEXTAREA).value = state.hiddenKeywords.map(k => k.includes(' ') ? `'${k}'` : k).join(', ');
+
+                    const agnosticSelect = settingsPanelElement.querySelector('#ghreAgnosticPlatformSelect');
+                    if (agnosticSelect) {
+                        const mode = state.agnosticPlatformMode || 'auto';
+                        agnosticSelect.value = mode;
+                    }
 
                     const savePrefsBtn = settingsPanelElement.querySelector('#ghreSavePrefsBtn');
                     const preferredRadio = settingsPanelElement.querySelector('input[name="filterMode"][value="preferred"]');
@@ -1635,6 +1818,7 @@
                         const clickOutside = settingsPanelElement.querySelector(S.SETTINGS_CLICK_OUTSIDE_CHECKBOX).checked;
                         const enableBestMatch = settingsPanelElement.querySelector('#ghreBestMatchCheckbox').checked;
                         const filterMode = settingsPanelElement.querySelector('input[name="filterMode"]:checked').value;
+                        const agnosticMode = settingsPanelElement.querySelector('#ghreAgnosticPlatformSelect').value;
 
                         this.saveUserSettings({
                             releaseNotesMaxHeight: (!isNaN(maxHeight) && maxHeight >= 50) ? Math.min(maxHeight, 2000) : GRE.config.RELEASE_NOTES_MAX_HEIGHT_DEFAULT,
@@ -1642,6 +1826,7 @@
                             clickOutsideToCollapse: clickOutside,
                             enableBestMatch: enableBestMatch,
                             filterMode: filterMode,
+                            agnosticPlatformMode: agnosticMode,
                         });
                         this.hideSettingsPanel();
                         GRE.actions.initializeFilterStates();
@@ -1945,6 +2130,7 @@
                     initialFilterState: null,
                     filterMode: 'smart',
                     preferredFilters: {},
+                    agnosticPlatformMode: 'auto',
                 });
                 const { setState, subscribe } = this.store;
                 this.notesCollapser = new ReleaseNotesCollapser();
@@ -1967,19 +2153,74 @@
                     });
                 }
 
+                let prevState = null;
+                const sameSet = (a, b) => {
+                    if (a === b) return true;
+                    if (!(a instanceof Set) || !(b instanceof Set)) return false;
+                    if (a.size !== b.size) return false;
+                    for (const value of a) {
+                        if (!b.has(value)) return false;
+                    }
+                    return true;
+                };
+
                 this._unsubscribe = subscribe((currentState) => {
-                    this.core.assetFilter.updateAllPlatformOptionsVisualState(currentState);
-                    this.core.assetFilter.updateAllArchTagsVisualState(currentState);
-                    ['language', 'resolution', 'keyword', 'source'].forEach(type => {
-                        const stateKeyMap = { language: 'filterMatchLanguage', resolution: 'filterMatchResolution', keyword: 'hideByKeyword', source: 'hideSourceCode' };
-                        this.core.assetFilter.updateSpecificFilterVisualState(type, currentState[stateKeyMap[type]], currentState.filterUIInstance);
-                    });
-                    this.core.assetFilter.updateActionButtons(currentState);
-                    this.core.assetFilter.updateAvailabilityMarkers(currentState);
-                    this.ui.styles.updateMaxHeightVar(currentState.releaseNotesMaxHeight);
-                    this.core.releaseNotes.initializeExpansion();
-                    this.core.assetFilter.filterAssets(currentState);
-                    this.core.assetFilter.updateFilterCounter(currentState);
+                    const hasPrev = prevState !== null;
+                    const platformsChanged = !hasPrev || !sameSet(prevState.selectedPlatforms, currentState.selectedPlatforms);
+                    const archsChanged = !hasPrev || !sameSet(prevState.selectedArchs, currentState.selectedArchs);
+                    const availabilityChanged = !hasPrev || !sameSet(prevState.availableFilters, currentState.availableFilters) || !sameSet(prevState.masterAvailableArchs, currentState.masterAvailableArchs);
+                    const supplementaryChanged = !hasPrev
+                        || prevState.filterMatchLanguage !== currentState.filterMatchLanguage
+                        || prevState.filterMatchResolution !== currentState.filterMatchResolution
+                        || prevState.hideByKeyword !== currentState.hideByKeyword
+                        || prevState.hideSourceCode !== currentState.hideSourceCode;
+                    const uiContainerChanged = !hasPrev || prevState.filterUIInstance !== currentState.filterUIInstance;
+                    const initialFilterChanged = !hasPrev || prevState.initialFilterState !== currentState.initialFilterState;
+                    const notesHeightChanged = !hasPrev || prevState.releaseNotesMaxHeight !== currentState.releaseNotesMaxHeight;
+                    const userContextChanged = !hasPrev
+                        || prevState.currentUserLanguage !== currentState.currentUserLanguage
+                        || prevState.currentUserResolutionCategory !== currentState.currentUserResolutionCategory;
+
+                    if (platformsChanged || availabilityChanged || uiContainerChanged) {
+                        this.core.assetFilter.updateAllPlatformOptionsVisualState(currentState);
+                    }
+
+                    if (platformsChanged || archsChanged || availabilityChanged || uiContainerChanged) {
+                        this.core.assetFilter.updateAllArchTagsVisualState(currentState);
+                    }
+
+                    if (supplementaryChanged || availabilityChanged || uiContainerChanged || userContextChanged) {
+                        ['language', 'resolution', 'keyword', 'source'].forEach(type => {
+                            const stateKeyMap = { language: 'filterMatchLanguage', resolution: 'filterMatchResolution', keyword: 'hideByKeyword', source: 'hideSourceCode' };
+                            this.core.assetFilter.updateSpecificFilterVisualState(type, currentState[stateKeyMap[type]], currentState.filterUIInstance);
+                        });
+                    }
+
+                    if (platformsChanged || archsChanged || supplementaryChanged || initialFilterChanged || uiContainerChanged) {
+                        this.core.assetFilter.updateActionButtons(currentState);
+                    }
+
+                    if (availabilityChanged || uiContainerChanged) {
+                        this.core.assetFilter.updateAvailabilityMarkers(currentState);
+                    }
+
+                    if (notesHeightChanged) {
+                        this.ui.styles.updateMaxHeightVar(currentState.releaseNotesMaxHeight);
+                        this.core.releaseNotes.initializeExpansion();
+                    }
+
+                    if (platformsChanged || archsChanged || supplementaryChanged || userContextChanged || availabilityChanged || notesHeightChanged) {
+                        this.core.assetFilter.filterAssets(currentState);
+                        this.core.assetFilter.updateFilterCounter(currentState);
+                    }
+
+                    prevState = {
+                        ...currentState,
+                        selectedPlatforms: new Set(currentState.selectedPlatforms),
+                        selectedArchs: new Set(currentState.selectedArchs),
+                        availableFilters: new Set(currentState.availableFilters),
+                        masterAvailableArchs: new Set(currentState.masterAvailableArchs),
+                    };
                 });
 
                 this.core.releaseNotes.initializeExpansion();
