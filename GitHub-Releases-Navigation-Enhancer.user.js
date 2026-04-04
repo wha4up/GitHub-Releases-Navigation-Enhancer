@@ -4,13 +4,12 @@
 // @name:en              GitHub Releases Navigation Enhancer
 // @namespace            https://github.com/wha4up
 // @icon                 https://raw.githubusercontent.com/wha4up/GitHub-Releases-Navigation-Enhancer/refs/heads/main/GithubFiler.webp
-// @version              2.3.0
+// @version              2.3.11
 // @description          解决发布说明过长挤占发布列表空间、发布文件过多难定位目标文件的问题，通过优化说明界面和增加筛选功能，实现需求文件的快速定位，提升浏览体验。
 // @description:zh-CN    解决发布说明过长挤占发布列表空间、发布文件过多难定位目标文件的问题，通过优化说明界面和增加筛选功能，实现需求文件的快速定位，提升浏览体验。
 // @description:en       Tackles the issues of lengthy release notes taking up too much space and the difficulty of locating specific files among numerous assets. By optimizing the notes interface and adding powerful filtering features, it enables quick location of desired files and enhances the Browse experience.
-// @author               eecopilot,wha4up(with assistance from Gemini)
-// @match                https://github.com/*/*/releases
-// @match                https://github.com/*/*/releases/*
+// @author               eecopilot,wha4up(with assistance from Gemini/Deepseek/ChatGPT)
+// @match                https://github.com/*
 // @grant                GM_setValue
 // @grant                GM_getValue
 // @grant                GM_deleteValue
@@ -231,6 +230,7 @@
             DEBOUNCE_DELAY: 200,
             POPUP_LEAVE_CLOSE_DELAY: 300,
             STORAGE_KEY_SETTINGS: 'ghre_user_settings_v3.8',
+            STORAGE_KEY_DEBUG: 'ghre_debug_mode_v1',
             DEFAULT_AGNOSTIC_PLATFORM_MODE: 'auto',
             DEBUG_MODE: false,
             texts: {
@@ -240,7 +240,7 @@
                 settingsBestMatchLabel: { zh: '启用“优胜劣汰” (有完美匹配时隐藏通用/兼容包)', en: 'Enable "Best Match" (Hide generic/compatible assets if perfect match exists)' },
                 settingsMaxHeightLabel: { zh: '发布说明默认最大高度 (px):', en: 'Release Notes Default Max Height (px):' },
                 settingsHiddenRuleLabel: { zh: "自定义隐藏关键字 (.开头为后缀, 否则为关键词, 词组需加''):", en: "Custom Hidden Keywords (. for suffix, keyword otherwise, use '' for phrases):" },
-                settingsHiddenRulePlaceholder: { zh: "例如: .sig, debug, 'source code'", en: "e.g.: .sig, debug, 'source code'" },
+                settingsHiddenRulePlaceholder: { zh: "例如: suffix:.sig, word:debug, regex:^sha256, 'source code'", en: "e.g.: suffix:.sig, word:debug, regex:^sha256, 'source code'" },
                 settingsClickOutsideLabel: { zh: '点击页面空白处收起发布说明', en: 'Click outside to collapse release notes' },
                 platformFilterTitle: { zh: "平台筛选", en: "Platform Filters" },
                 supplementaryFilterTitle: { zh: "补充筛选", en: "Supplementary Filters" }, selectAllLabel: { zh: '全选', en: 'Select All' },
@@ -264,6 +264,7 @@
                 settingsAgnosticLabel: { zh: '通用压缩包（.zip/.7z/.rar）无平台信息时：', en: 'When generic archives (.zip/.7z/.rar) have no platform info:' },
                 settingsAgnosticAuto: { zh: '自动检测（根据当前操作系统）', en: 'Auto-detect (based on current OS)' },
                 settingsAgnosticNone: { zh: '不归类（null）', en: 'No classification (null)' },
+                debugMenuName: { zh: '切换调试日志', en: 'Toggle Debug Logs' },
             },
             PLATFORMS: [
                 { id: 'windows', name: 'Windows', exclusiveFormats: ['.exe', '.msi', '.msix'] },
@@ -365,6 +366,8 @@
             maxCacheSize: 100,
             hiddenRulesCache: new Map(),
             maxHiddenRulesCacheSize: 50,
+            debugPlatformLogCache: new Set(),
+            maxDebugPlatformLogCacheSize: 1000,
 
             createElement(tag, options = {}) {
                 try {
@@ -476,6 +479,50 @@
                 const rules = this.getHiddenRules(patterns);
                 return rules.some(rule => this.matchesHiddenRule(lowerName, rule));
             },
+            getAssetsSignature(assetElements) {
+                const count = assetElements.length;
+                const firstName = count > 0 ? (assetElements[0].querySelector('a')?.textContent || '').trim() : '';
+                const lastName = count > 0 ? (assetElements[count - 1].querySelector('a')?.textContent || '').trim() : '';
+                return `${count}::${firstName}::${lastName}`;
+            },
+            logPlatformDecisionOnce(rawFileName, normalizedFileName, keywordDetectedPlatform, detectedArch, suffixDetectedPlatform, detectedPlatform, reason, isByKeyword, detectedLang, detectedRes) {
+                const key = `${rawFileName}::${normalizedFileName}::${keywordDetectedPlatform || 'null'}::${suffixDetectedPlatform || 'null'}::${detectedPlatform || 'null'}::${reason || 'none'}`;
+                if (this.debugPlatformLogCache.has(key)) {
+                    return;
+                }
+                if (this.debugPlatformLogCache.size >= this.maxDebugPlatformLogCacheSize) {
+                    this.debugPlatformLogCache.clear();
+                }
+                this.debugPlatformLogCache.add(key);
+                const rawOneLine = String(rawFileName || '').replace(/\s+/g, ' ').trim();
+                const supplementaryMatches = [];
+                if (isByKeyword) supplementaryMatches.push('关键字');
+                if (detectedLang) supplementaryMatches.push('语言');
+                if (detectedRes) supplementaryMatches.push('分辨率');
+                const supplementaryText = supplementaryMatches.length > 0 ? supplementaryMatches.join('/') : 'null';
+                const reasonMapZh = {
+                    none: 'none',
+                    suffix: '后缀',
+                    keyword: '平台',
+                    keyword_override_suffix: '关键词覆盖后缀',
+                    agnostic_auto: '通用包自动归类',
+                    agnostic_forced: '通用包强制归类',
+                    error: '错误',
+                };
+                const reasonZh = reasonMapZh[reason] || reason || 'none';
+                const isChinese = GithubReleaseEnhancer.store?.state?.isChinese
+                    ?? (navigator.language || navigator.userLanguage || '').toLowerCase().includes('zh');
+                if (isChinese) {
+                    console.log(`[GRNE调试] ${rawOneLine} 平台匹配=${keywordDetectedPlatform || 'null'} | 架构匹配=${detectedArch || 'null'} | 后缀匹配=${suffixDetectedPlatform || 'null'} | 最终平台=${detectedPlatform || 'null'} | 决策原因=${reasonZh} | 补充匹配=${supplementaryText}`);
+                } else {
+                    const supplementaryMatchesEn = [];
+                    if (isByKeyword) supplementaryMatchesEn.push('keyword');
+                    if (detectedLang) supplementaryMatchesEn.push('language');
+                    if (detectedRes) supplementaryMatchesEn.push('resolution');
+                    const supplementaryTextEn = supplementaryMatchesEn.length > 0 ? supplementaryMatchesEn.join('/') : 'null';
+                    console.log(`[GRNEDebug] ${rawOneLine} platform_match=${keywordDetectedPlatform || 'null'} | arch_match=${detectedArch || 'null'} | suffix_match=${suffixDetectedPlatform || 'null'} | final_platform=${detectedPlatform || 'null'} | reason=${reason || 'none'} | supplementary=${supplementaryTextEn}`);
+                }
+            },
             checkPageType() {
                 GithubReleaseEnhancer.store.setState({
                     isMainReleasesPage: /^\/[^/]+\/[^/]+\/releases\/?(?:[?#]|$)/.test(window.location.pathname)
@@ -578,8 +625,16 @@
                         }
                     }
 
+                    let platformDetectionReason = 'none';
                     // 3. 决策：优先使用关键词匹配的结果，如果没有关键词命中，则使用后缀匹配的结果
                     detectedPlatform = keywordDetectedPlatform || suffixDetectedPlatform;
+                    if (keywordDetectedPlatform && suffixDetectedPlatform && keywordDetectedPlatform !== suffixDetectedPlatform) {
+                        platformDetectionReason = 'keyword_override_suffix';
+                    } else if (keywordDetectedPlatform) {
+                        platformDetectionReason = 'keyword';
+                    } else if (suffixDetectedPlatform) {
+                        platformDetectionReason = 'suffix';
+                    }
 
                     // 4. 通用压缩包默认平台（支持 .zip .7z .rar）
                     if (!detectedPlatform && GRE.config.AGNOSTIC_CONTAINERS.some(ext => textForDetection.endsWith(ext))) {
@@ -589,17 +644,13 @@
                             // 只映射主流平台，否则不归类
                             if (currentPlatform === 'windows' || currentPlatform === 'linux' || currentPlatform === 'macos') {
                                 detectedPlatform = currentPlatform;
+                                platformDetectionReason = 'agnostic_auto';
                             }
                         } else if (mode === 'windows' || mode === 'linux' || mode === 'macos') {
                             detectedPlatform = mode;
+                            platformDetectionReason = 'agnostic_forced';
                         }
                         // 如果 mode 为空字符串（不归类），则保持 null
-                    }
-
-                    // 5. 调试日志（输出最终 platform）
-                    if (GRE.config.DEBUG_MODE) {
-                        console.log("[GRNE Debug] 文件名:", textForDetection);
-                        console.log("[GRNE Debug] 关键词匹配结果:", keywordDetectedPlatform, "后缀匹配结果:", suffixDetectedPlatform, "最终平台:", detectedPlatform);
                     }
 
                     const archRules = detectedPlatform ? GRE.platformArchRules[detectedPlatform]?.arch : null;
@@ -670,10 +721,15 @@
                             break;
                         }
                     }
-                    return { platform: detectedPlatform, architecture: detectedArch, language: detectedLang, resolution: detectedRes, isSourceCode: false, isByKeyword: isByKeyword, isAgnosticContainer };
+
+                    if (GRE.config.DEBUG_MODE) {
+                        GRE.utils.logPlatformDecisionOnce(text, textForDetection, keywordDetectedPlatform, detectedArch, suffixDetectedPlatform, detectedPlatform, platformDetectionReason, isByKeyword, detectedLang, detectedRes);
+                    }
+
+                    return { platform: detectedPlatform, architecture: detectedArch, language: detectedLang, resolution: detectedRes, isSourceCode: false, isByKeyword: isByKeyword, isAgnosticContainer, platformDetectionReason };
                 } catch (error) {
                     console.error(`[GitHub Filter@${location.pathname}] Error parsing asset info:`, error, 'Input text:', text);
-                    return { platform: null, architecture: null, language: null, resolution: null, isSourceCode: false, isByKeyword: false, isAgnosticContainer: false };
+                    return { platform: null, architecture: null, language: null, resolution: null, isSourceCode: false, isByKeyword: false, isAgnosticContainer: false, platformDetectionReason: 'error' };
                 }
             },
             getBestMatchScore(info, state) {
@@ -873,13 +929,15 @@
                 getParsedAssets() {
                     const GRE = GithubReleaseEnhancer;
                     const cacheKey = window.location.pathname;
-                    if (GRE.assetCache.has(cacheKey)) {
-                        return GRE.assetCache.get(cacheKey);
-                    }
 
                     try {
                         const S = GRE.config.SELECTORS;
                         const allAssetElements = Array.from(document.querySelectorAll(S.ASSET_ROW));
+                        const currentSignature = GRE.utils.getAssetsSignature(allAssetElements);
+                        const cached = GRE.assetCache.get(cacheKey);
+                        if (cached && cached.signature === currentSignature) {
+                            return cached.assets;
+                        }
 
                         const initialParsedAssets = allAssetElements.map(assetElement => {
                             const assetLink = assetElement.querySelector(S.ASSET_DOWNLOAD_LINK);
@@ -922,7 +980,7 @@
                             return { ...asset, info: correctedInfo };
                         });
 
-                        GRE.assetCache.set(cacheKey, correctedAssets);
+                        GRE.assetCache.set(cacheKey, { signature: currentSignature, assets: correctedAssets });
                         return correctedAssets;
 
                     } catch (error) {
@@ -1577,7 +1635,7 @@
                             document.removeEventListener('turbo:load', navigationReInit);
                             window.removeEventListener('popstate', navigationReInit);
                         }
-                        navigationReInit = () => setTimeout(() => GithubReleaseEnhancer.init(), 100);
+                        navigationReInit = () => setTimeout(() => main(), 100);
                         document.addEventListener('turbo:load', navigationReInit);
                         window.addEventListener('popstate', navigationReInit);
                     } catch (e) { console.error(`[GitHub Filter@${location.pathname}] Error setting up navigation listeners:`, e); }
@@ -1877,8 +1935,13 @@
                 }
             },
             registerMenu() {
-                const menuText = GithubReleaseEnhancer.utils.getText('settingsMenuName');
-                GM_registerMenuCommand(menuText, () => GithubReleaseEnhancer.settings.showSettingsPanel());
+                const GRE = GithubReleaseEnhancer;
+                GM_registerMenuCommand(GRE.utils.getText('settingsMenuName'), () => GRE.settings.showSettingsPanel());
+                GM_registerMenuCommand(`${GRE.utils.getText('debugMenuName')} (${GRE.config.DEBUG_MODE ? 'ON' : 'OFF'})`, () => {
+                    GRE.config.DEBUG_MODE = !GRE.config.DEBUG_MODE;
+                    GM_setValue(GRE.config.STORAGE_KEY_DEBUG, GRE.config.DEBUG_MODE);
+                    console.log(`[GitHub Filter] Debug mode ${GRE.config.DEBUG_MODE ? 'enabled' : 'disabled'}.`);
+                });
             }
         },
 
@@ -2112,6 +2175,10 @@
                 document.querySelector(`.${this.config.CLASS_NAMES.FILTER_CONTAINER}`)?.remove();
                 document.querySelector(`.${this.config.CLASS_NAMES.SETTINGS_OVERLAY}`)?.remove();
 
+                if (!/^\/[^/]+\/[^/]+\/releases(?:\/.*)?$/.test(window.location.pathname)) {
+                    return;
+                }
+
 
                 this.store = createStore({
                     isChinese: false, isTouchDevice: false,
@@ -2141,6 +2208,7 @@
                 });
 
                 this.settings.loadUserSettings();
+                this.config.DEBUG_MODE = !!GM_getValue(this.config.STORAGE_KEY_DEBUG, this.config.DEBUG_MODE);
                 this.ui.styles.addGlobalStyles();
                 this.utils.checkPageType();
 
@@ -2248,30 +2316,35 @@
         },
     };
 
-    function waitForElement(selector, callback) {
-        const element = document.querySelector(selector);
-        if (element) {
-            callback();
-            return;
-        }
-        const observer = new MutationObserver(() => {
-            if (document.querySelector(selector)) {
-                observer.disconnect();
-                callback();
-            }
-        });
-        observer.observe(document.body, { childList: true, subtree: true });
+    let bootTimer = null;
+    let lastMainRun = { path: '', ts: 0 };
+    function scheduleInit(delay = 0) {
+        if (bootTimer) clearTimeout(bootTimer);
+        bootTimer = setTimeout(() => {
+            bootTimer = null;
+            GithubReleaseEnhancer.init();
+        }, delay);
     }
 
     function main() {
-        waitForElement(GithubReleaseEnhancer.config.SELECTORS.MAIN_REPO_CONTENT, () => {
-            GithubReleaseEnhancer.init();
-        });
+        if (!/^\/[^/]+\/[^/]+\/releases(?:\/.*)?$/.test(window.location.pathname)) {
+            return;
+        }
+        const now = Date.now();
+        if (lastMainRun.path === window.location.pathname && (now - lastMainRun.ts) < 150) {
+            return;
+        }
+        lastMainRun = { path: window.location.pathname, ts: now };
+        scheduleInit(30);
     }
 
-    if (document.readyState === 'interactive' || document.readyState === 'complete') {
-        main();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => main(), { once: true });
     } else {
-        document.addEventListener('DOMContentLoaded', main, { once: true });
+        main();
     }
+
+    document.addEventListener('turbo:load', () => main());
+    document.addEventListener('turbo:render', () => main());
+    window.addEventListener('pageshow', () => main());
 })();
